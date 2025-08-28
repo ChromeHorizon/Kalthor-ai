@@ -167,10 +167,8 @@ def classify_stage2(text: str):
         print(f"🔍 Full error traceback:")
         traceback.print_exc()
         return {
-            "harassment": {"severity": "none", "confidence": 0.0},
-            "hate_speech": {"severity": "none", "confidence": 0.0},
-            "sexual_content": {"severity": "none", "confidence": 0.0},
-            "violence": {"severity": "none", "confidence": 0.0},
+            "sexual": {"severity": "none", "confidence": 0.0},
+            "harmful": {"severity": "none", "confidence": 0.0},
             "reason": f"Stage 2 BERT error: {str(e)}"
         }
 
@@ -231,7 +229,8 @@ def process_text_sync(text: str):
         
         if is_risky:
             result["reason"] = f"Stage 1: Content flagged for Stage 2 review (confidence: {confidence:.3f})"
-            # Don't log Stage 1 flags - only Stage 2 will log
+            # Log Stage 1 flags
+            log_stage1_flag(text, result)
         
         return result
         
@@ -307,8 +306,8 @@ def process_batch_sync(texts: list[str]):
                 
                 if is_risky:
                     result["reason"] = f"Stage 1: Content flagged for Stage 2 review (confidence: {conf.item():.3f})"
-                    # Log flagged messages to dataset
-                    # Log only Stage 2 results, not Stage 1
+                    # Log Stage 1 flags
+                    log_stage1_flag(texts[i], result)
                 
                 result_index += 1
             else:
@@ -373,8 +372,8 @@ def process_text_with_stage2(text: str):
 
         if is_risky:
             result["reason"] = "Stage 1: Content flagged for Stage 2 review"
-            # Log flagged messages to dataset
-            # Log only Stage 2 results, not Stage 1
+            # Log Stage 1 flags
+            log_stage1_flag(text, result)
 
         # Add Stage 2 results if available
         if stage2_result:
@@ -458,7 +457,7 @@ async def root():
         "concurrent_requests": "enabled",
         "thread_pool_workers": 8,
         "batch_processing": "enabled",
-        "architecture": "Stage 1 Filter → Stage 2 BERT"
+        "architecture": "Stage 1 Filter → Stage 2 LLM"
     }
 
 @app.get("/dataset/stats")
@@ -582,9 +581,8 @@ async def test_stage2():
 async def health():
     stage2_loaded = True
     try:
-        from stage2_bert_integration import get_stage2_bert_model
-        moderator = get_stage2_bert_model()
-        stage2_loaded = moderator is not None
+        tokenizer, model = get_stage2_model()
+        stage2_loaded = model is not None
     except:
         stage2_loaded = False
 
@@ -593,7 +591,7 @@ async def health():
         "model_loaded": True,
         "service": "Stage 1 + Stage 2 Text Moderation",
         "stage1_model": "Microsoft TinyLM (Risk Detection)",
-        "stage2_model": "BERT-based (Sexual + Harmful Classification)" if stage2_loaded else "Not loaded",
+        "stage2_model": "Qwen 2.5 0.5B MLX (Hate Speech Classification)" if stage2_loaded else "Not loaded",
         "stage2_loaded": stage2_loaded,
         "model_path": model_path,
         "concurrent_processing": True,
@@ -611,8 +609,8 @@ if __name__ == "__main__":
     print("🧵 Thread pool workers: 8")
     print("📦 Batch processing: ENABLED")
     print("📊 Dataset logging: ENABLED for flagged messages")
-    print("🎯 Architecture: Stage 1 Filter → Stage 2 BERT (Sexual + Harmful Classification)")
-    print("📈 Stage 2: BERT models with severity levels (none, low, high)")
+    print("🎯 Architecture: Stage 1 Filter → Stage 2 Qwen 2.5 0.5B MLX Hate Speech Classification")
+    print("📈 Stage 2: Fine-tuned MLX model with severity levels (none, low, medium, high)")
 
     # Start the API server
     uvicorn.run(
